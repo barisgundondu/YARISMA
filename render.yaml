@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: yarisma-butonu
+    runtime: node
+    plan: free
+    buildCommand: echo hazir
+    startCommand: node server.js
+    envVars:
+      - key: HOST_KEY
+        generateValue: true
