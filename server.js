@@ -1,7 +1,8 @@
 // Canlı Yarışma Butonu: tek dosya, bağımlılık yok. Çalıştır: node server.js
 const http = require('http'), os = require('os'), crypto = require('crypto');
 const PORT = process.env.PORT || 3000;
-const KEY = process.env.HOST_KEY || crypto.randomBytes(3).toString('hex');
+const KEY = (process.env.HOST_KEY || crypto.randomBytes(3).toString('hex')).trim();
+const kq = k => String(k || '').replace(/ /g, '+'); // adres çubuğunda + işareti boşluğa dönüşür, geri çevir
 
 const S = { phase: 'idle', winner: null, reaction: 0, locked: [], players: {} };
 let openedAt = 0;
@@ -82,7 +83,7 @@ const HOST = `<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="v
 <div id="list"></div><button id="zero">Puanları sıfırla</button>
 <script>
 document.addEventListener('pointerdown',function(){try{navigator.wakeLock.request('screen').catch(function(){})}catch(e){}},{once:true});
-var KEY=new URLSearchParams(location.search).get('key')||'',st=null,prev='idle',ac=null;
+var KEY=__KEYJS__,st=null,prev='idle',ac=null;
 function act(a,extra){var b=Object.assign({key:KEY,action:a},extra||{});return fetch('/api/host',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)})}
 function beep(f){try{ac=ac||new AudioContext();var o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;o.connect(g);g.connect(ac.destination);g.gain.setValueAtTime(.2,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.5);o.start();o.stop(ac.currentTime+.5)}catch(e){}}
 ['open','wrong','right','reset'].forEach(function(a){document.getElementById(a).onclick=function(){if(a==='open')beep(440);act(a)}});
@@ -116,11 +117,11 @@ http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
   if (req.method === 'GET' && u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(PLAYER); }
   if (req.method === 'GET' && u.pathname === '/host') {
-    if (u.searchParams.get('key') !== KEY) { res.writeHead(403); return res.end('Anahtar gerekli. Terminaldeki sunucu adresini kullan.'); }
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(HOST.replace('__KEY__', KEY));
+    if (kq(u.searchParams.get('key')) !== KEY) { res.writeHead(403); return res.end('Anahtar gerekli. Terminaldeki sunucu adresini kullan.'); }
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(HOST.replace('__KEY__', encodeURIComponent(KEY)).replace('__KEYJS__', JSON.stringify(KEY).replace(/</g, '\\u003c')));
   }
   if (req.method === 'GET' && u.pathname === '/manifest.webmanifest') return mani(res, 'Yarışma Butonu', 'Yarışma', '/');
-  if (req.method === 'GET' && u.pathname === '/manifest-host.webmanifest') return mani(res, 'Yarışma Sunucusu', 'Sunucu', '/host?key=' + encodeURIComponent(u.searchParams.get('key') || ''));
+  if (req.method === 'GET' && u.pathname === '/manifest-host.webmanifest') return mani(res, 'Yarışma Sunucusu', 'Sunucu', '/host?key=' + encodeURIComponent(kq(u.searchParams.get('key'))));
   if (req.method === 'GET' && u.pathname === '/icon-180.png') { res.writeHead(200, { 'content-type': 'image/png' }); return res.end(ICON180); }
   if (req.method === 'GET' && u.pathname === '/icon-512.png') { res.writeHead(200, { 'content-type': 'image/png' }); return res.end(ICON512); }
   if (req.method === 'GET' && u.pathname === '/sw.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end("self.addEventListener('fetch',function(){});"); }
@@ -142,14 +143,14 @@ http.createServer(async (req, res) => {
     }
     if (u.pathname === '/api/buzz') { const ok = buzz(String(b.name || '')); if (ok) push(); return json(res, { ok }); }
     if (u.pathname === '/api/host') {
-      if (b.key !== KEY) return json(res, { ok: false }, 403);
+      if (String(b.key || '').trim() !== KEY) return json(res, { ok: false }, 403);
       host(b.action, b); push(); return json(res, { ok: true });
     }
   }
   res.writeHead(404); res.end('yok');
 }).listen(PORT, '0.0.0.0', () => {
   console.log('\n🔔 Yarışma sunucusu çalışıyor\n');
-  console.log('Sunucu paneli (sadece sen): http://localhost:' + PORT + '/host?key=' + KEY);
+  console.log('Sunucu paneli (sadece sen): http://localhost:' + PORT + '/host?key=' + encodeURIComponent(KEY));
   const l = lanUrls();
   console.log('Arkadaşların için adres   : ' + (l.length ? l.join('  |  ') : 'http://localhost:' + PORT) + '\n');
 });
